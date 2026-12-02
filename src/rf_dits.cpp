@@ -450,6 +450,31 @@ bool DITSEngine::RxProcessPacket() {
     return true;
   }
 
+  // *** 2026-12-02 FIX.  Version match happens in REQVAL not VALS reply.***
+  if (rxPacket->PktType()==PKT_VALS) {
+    DBLINFO(("DITSEngine::RxProcessPacket PKT_VALS\n"))
+    NodeDIT fnode(this,FindNodeDIT(rxPacket->FromRF()));
+    byte devUID  = 0; byte valH = 0; uint16_t linear = 0; byte bytID = 0;
+    for (int chunk = 0; chunk < rxPacket->rfPoolIdxs && linear < rxPacket->Size; chunk++) {
+      if (!rxPacket->rfPool[chunk]) continue;
+      for (int off = 0; off < rxPacket->uiRadioPktMaxBytes && linear < rxPacket->Size; off++, linear++) {
+        if (linear < PKB_XDATA_BEG) continue;
+        byte byt = rxPacket->rfPool[chunk][off];
+        if (bytID==0) {devUID = byt;}
+        else if (bytID==1) {valH = byt;}
+        else if (bytID==2) {RxDataDevValue(fnode.NodeIdx(), devUID, word(valH,byt));}
+        bytID = (bytID + 1) % 3;
+      }
+    }
+    return true;
+  }
+
+  if (rxPacket->PktType()==PKT_VAL) {
+    DBLINFO(("DITSEngine::RxProcessPacket PKT_VAL\n"))
+    RxDataDevValue(FindNodeDIT(rxPacket->FromRF()), rxPacket->DevUID(), rxPacket->Value());
+    return true;
+  }
+  
   // *** DIT Versions match check. ***
   if(rxPacket->NDITVer()!=thisnode.NDITVer()) {
     DBLINFO(("DITSEngine::RxProcessPacket rxPacket->NDITVer()!=thisnode.NDITVer() version mis-match.\n"))
@@ -501,30 +526,6 @@ bool DITSEngine::RxProcessPacket() {
     txPacket = new TxPacket(mRadioPktMaxBytes,SecNetCode());
     txPacket->ToFrom(rxPacket->FromRF(), thisnode.NRFAddr());
     txPacket->pktVAL(thisnode.NDITVer(), rxPacket->DevUID(), RxReqDeviceValue(rxPacket->DevUID()));
-    return true;
-  }
-
-  if (rxPacket->PktType()==PKT_VALS) {
-    DBLINFO(("DITSEngine::RxProcessPacket PKT_VALS\n"))
-    NodeDIT fnode(this,FindNodeDIT(rxPacket->FromRF()));
-    byte devUID  = 0; byte valH = 0; uint16_t linear = 0; byte bytID = 0;
-    for (int chunk = 0; chunk < rxPacket->rfPoolIdxs && linear < rxPacket->Size; chunk++) {
-      if (!rxPacket->rfPool[chunk]) continue;
-      for (int off = 0; off < rxPacket->uiRadioPktMaxBytes && linear < rxPacket->Size; off++, linear++) {
-        if (linear < PKB_XDATA_BEG) continue;
-        byte byt = rxPacket->rfPool[chunk][off];
-        if (bytID==0) {devUID = byt;}
-        else if (bytID==1) {valH = byt;}
-        else if (bytID==2) {RxDataDevValue(fnode.NodeIdx(), devUID, word(valH,byt));}
-        bytID = (bytID + 1) % 3;
-      }
-    }
-    return true;
-  }
-
-  if (rxPacket->PktType()==PKT_VAL) {
-    DBLINFO(("DITSEngine::RxProcessPacket PKT_VAL\n"))
-    RxDataDevValue(FindNodeDIT(rxPacket->FromRF()), rxPacket->DevUID(), rxPacket->Value());
     return true;
   }
 
